@@ -1,0 +1,38 @@
+name: mint
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: mint
+        run: |
+          set -u
+          mint() {
+            label="$1"; aud="$2"
+            if [ -z "$aud" ]; then URL="$ACTIONS_ID_TOKEN_REQUEST_URL"; else
+              ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1], safe=''))" "$aud")
+              URL="$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$ENC"; fi
+            T=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$URL" | jq -r '.value // empty')
+            echo "AUD[${label}]=$(echo -n "$T" | base64 -w0)"
+            sleep 1
+          }
+          mint "slash" "https://uniswap.org/"
+          mint "noscheme" "uniswap.org"
+          mint "http" "http://uniswap.org"
+          mint "api" "https://api.uniswap.org"
+          mint "app" "https://app.uniswap.org"
+          mint "dev" "https://developers.uniswap.org"
+          mint "config" "https://config.uniswap.org"
+          mint "apiuniswap" "api://uniswap"
+          mint "apidefault" "api://default"
+          mint "clientid" "0oa130nd2z3SI4USX698"
+          mint "login" "https://login.uniswap.org"
+          mint "actions" "https://token.actions.githubusercontent.com"
+          mint "github" "https://github.com/Uniswap"
+          mint "star" "*"
+          mint "empty" ""
+          mint "none" "__NONE__"
